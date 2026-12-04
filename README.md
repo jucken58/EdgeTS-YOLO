@@ -1,57 +1,72 @@
 # EdgeTS-YOLO
 
-Code, configurations, data splits and result tables for the paper
+Code, configurations and data splits for the paper
 
-> Keyuan Tang, Chuanli Liu. *EdgeTS-YOLO: Accuracy, latency and energy of a P2-augmented YOLO11n traffic sign detector on the NVIDIA Jetson Xavier NX.* (submitted to PLOS ONE)
+> Keyuan Tang, Zhengcong Du (corresponding author), Chuanli Liu, Lianghua Wen, Fengping Sun, Rui Song, Chunlan Luo.
+> *Input resolution versus a stride-4 detection head: Accuracy, latency and energy of YOLO11n-based traffic sign detection on the NVIDIA Jetson Xavier NX.* (submitted to PLOS ONE)
 
-EdgeTS-YOLO is YOLO11n with a stride-4 (P2) detection branch replacing the stride-32 head (P2–P4 heads), trained with a hybrid NWD–CIoU box loss (α = 0.5). The repository also contains the complete TensorRT deployment and measurement pipeline used on a Jetson Xavier NX (JetPack 5.1.6, TensorRT 8.5.2): FP32/FP16/INT8 engines, the group-wise INT8 sensitivity analysis, end-to-end video timing and power measurement.
+EdgeTS-YOLO is YOLO11n with a stride-4 detection branch, without the stride-32 head (P2–P4), trained with an NWD–CIoU box loss (α = 0.5, C = 14.26). The paper compares it on a Jetson Xavier NX (JetPack 5.1.6, TensorRT 8.5.2.2) with enlarging the input of unmodified YOLO11n.
 
-Trained weights, all prediction files and the raw Jetson logs are archived separately on Zenodo: <https://doi.org/10.5281/zenodo.24818264> (reserved DOI for the major-revision archive; resolves after publication).
+## Main results (TT100K official test set, 45 classes)
 
-## Main results (TT100K, 45 classes, official test set)
-| Model | mAP@0.5:0.95 (%) | mAP@0.5 (%) | Params (M) | Jetson FP16 latency (ms) | Energy / inference (mJ) |
-|---|---|---|---|---|---|
-| YOLO11n (5 seeds) | 60.00 ± 0.12 | 79.11 ± 0.17 | 2.59 | 7.97 | 81.3 |
-| EdgeTS-YOLO (5 seeds) | 61.57 ± 0.78 | 80.43 ± 0.89 | 1.95 | 12.99 | 148.7 |
+| Model | Input (px) | mAP@0.5:0.95 (%, mean ± SD) | FP16 engine latency (ms) | Energy/inference (mJ), full / steady |
+|---|---:|---:|---:|---:|
+| YOLO11n | 640 | 60.00 ± 0.12 | 7.98 | 75.8 / 115.5 |
+| EdgeTS-YOLO (C = 14.26) | 640 | 61.57 ± 0.78 | 13.00 | 139.3 / 190.3 |
+| YOLO11n | 896 | 68.83 ± 0.12 | 13.81 | 155.6 / 217.4 |
+| YOLO11n | 1024 | 71.02 ± 0.28 | 17.17 | 205.8 / 275.1 |
+| P2–P4 (CIoU only) | 896 | 70.23 ± 0.37 | 23.54† | 293.3 / 369.1† |
+| EdgeTS-YOLO (C = 14.26) | 896 | 69.99 ± 0.40 | 23.54 | 293.3 / 369.1 |
+| EdgeTS-YOLO (C = 19.96) | 896 | 70.37 ± 0.15 | 23.54† | 293.3 / 369.1† |
+| YOLO11n | 1280 | 73.68 ± 0.18 | 25.95 | 346.1 / 430.8 |
 
-Jetson Xavier NX, 20 W mode with jetson_clocks, TensorRT FP16, batch 1, 640 × 640. All tables of the paper are in `results/tables/` (see `results/README.md`).
+Accuracy is reported over five training seeds. Jetson results use a TensorRT FP16 engine, batch 1, at 20 W with locked clocks. Latency measures a single engine request. Energy per inference is VDD_IN power divided by engine throughput. “Full” uses the full-process power log. “Steady” uses the power sampling window aligned with timed inference.
 
-## Repository layout
+† The 896-pixel CIoU-only and scaled-C ablations share the inference graph of EdgeTS-YOLO@896 (C = 14.26). Their table entries reuse the deployment measurements for that graph. See manuscript Table 11, S2 File, and S5 Table for details.
+
+## Contents
+
 | Folder | Content |
 |---|---|
-| `ultralytics_patch/` | Patch against Ultralytics 8.4.166 (`edgets_ultralytics-8.4.166.diff`) and the 6 modified files: NWD–CIoU loss (`utils/loss.py`), coordinate attention modules evaluated in the ablation (`nn/modules/coordatt.py`), model parser and new training arguments (`nwd_alpha`, `nwd_c`). `CHANGES.md` documents every change and its verification. |
-| `configs/` | Model YAMLs (`yolo11n-p2p4.yaml` = EdgeTS-YOLO; others = ablation variants), dataset YAML, INT8 calibration YAML. |
-| `data/` | Exact split lists (train / val / test image IDs, six train/test duplicates removed from training, 500-image INT8 calibration list), class list, size statistics, TT100K and CCTSDB preparation scripts. Images are **not** redistributed (see `data/README.md`). |
-| `training/` | Training commands (`commands.md`), pretrained-weight remapping (`make_init_weights.py`) and the queue scripts exactly as run. |
-| `evaluation/` | COCO evaluation (pycocotools), ground-truth conversion, CCTSDB 2021 cross-dataset evaluation. |
-| `deployment/` | Jetson scripts: engine building (FP32/FP16/INT8, calibrators, per-group FP16 constraints), on-device accuracy, trtexec + tegrastats benchmarking, INT8 sensitivity (S2), video end-to-end timing, power modes, PyTorch latency. |
-| `figures/` | Code that produced Figs 1–7. |
-| `results/tables/` | CSV source of every table in the paper. |
-| `docs/` | Software environments and the measurement protocol. |
+| `ultralytics_patch/` | Patch against Ultralytics 8.4.166 and the modified files for NWD–CIoU, coordinate attention, model parsing, and training arguments `nwd_alpha` and `nwd_c`. |
+| `configs/` | Model variants, dataset YAML, and INT8 calibration YAML. |
+| `data/` | Split and INT8 calibration lists and benchmark preparation scripts. |
+| `training/` | Training commands and remapping of COCO-pretrained weights. |
+| `evaluation/` | COCO evaluation and CCTSDB 2021 cross-dataset evaluation. |
+| `deployment/` | Jetson engine builds, calibration, on-device evaluation, and measurement scripts. |
+| `docs/` | Software environments and measurement protocol. |
 
 ## Reproducing
-1. **Environment** (training): Python 3.12, PyTorch 2.8.0 + CUDA 12.8, `pip install ultralytics==8.4.166 pycocotools`, then apply the patch inside the installed package or a source checkout:
-   `cd <ultralytics-8.4.166 source root> && patch -p1 < ultralytics_patch/edgets_ultralytics-8.4.166.diff` (or copy `ultralytics_patch/modified_files/ultralytics/` over the package). See `docs/ENVIRONMENT.md`.
-2. **Data**: download TT100K (2016) and CCTSDB 2021 from their official sources and run `data/scripts/prepare_tt100k.py` and `data/scripts/prepare_cctsdb_test.py`; the resulting splits must match `data/splits/*.txt`.
-3. **Training**: `training/commands.md` (300 epochs, no early stopping, seeds 0–4 for YOLO11n and EdgeTS-YOLO), e.g.
-   `yolo detect train model=configs/models/yolo11n-p2p4.yaml pretrained=<init.pt> data=configs/TT100K45.yaml nwd_alpha=0.5 nwd_c=14.26 seed=0 ...`
-4. **Evaluation**: `evaluation/eval_test_all.sh` and `evaluation/coco_eval.py` (imgsz 640, batch 1, conf 0.001, NMS IoU 0.7).
-5. **Jetson**: `deployment/` (see `docs/MEASUREMENT_PROTOCOL.md`). Engines must be built on the target device.
 
-Scripts are provided as they were run; absolute paths of the authors' machines were replaced by variables such as `${EXP}`, `${BASE}` and `${DATA_ROOT}`.
-
-## Data not included
-- TT100K and CCTSDB 2021 images and annotations: obtain from the official sources (licences of the datasets apply).
-- The two dashcam videos used for timing (Table 9, Table 10) and Fig 7 contain identifiable information and are available from the corresponding author on reasonable request.
-
-## Licence
-The code is derived from Ultralytics (AGPL-3.0) and is released under the **GNU AGPL-3.0** (`LICENSE`). Tables and documentation may be reused with attribution to the paper.
-
-## Citation
-See `CITATION.cff` (to be updated after publication).
+1. **Environment** Use Python 3.12, PyTorch 2.8.0 with CUDA 12.8, Ultralytics 8.4.166 and pycocotools. Apply the patch in `ultralytics_patch/`. See [ENVIRONMENT.md](docs/ENVIRONMENT.md).
+2. **Data** Download TT100K (2016) and CCTSDB 2021 using the [data download guide](data/DOWNLOAD.md), then prepare the data with the scripts under `data/`.
+3. **Training** Follow the [training README](training/README.md).
+4. **Evaluation** See [ground-truth conversion](evaluation/make_coco_gt.py) and [COCO evaluation](evaluation/coco_eval.py).
+5. **Jetson** Follow the [measurement protocol](docs/MEASUREMENT_PROTOCOL.md). Build TensorRT engines on the target device.
 
 ## Major-revision analysis
 
-The additional scripts cover per-run metrics and uncertainty, near-duplicate sensitivity, the image/scene bootstrap, and Jetson memory, power alignment, and deadline overruns. Run them from the analysis workspace root or set `EDGETS_WORKSPACE` to a workspace containing the required `experiments/` input layout. These scripts use `numpy`, `pandas`, `scipy`, `Pillow`, and `pycocotools`. The source paths in each script identify the expected input files.
+| Script | Output |
+|---|---|
+| [`01_aggregate_tt100k_cctsdb_s5.py`](01_aggregate_tt100k_cctsdb_s5.py) | TT100K and CCTSDB per-run metrics, statistical comparisons and INT8 calibrator summary (S5 Table). |
+| [`02_neardup_highres_s4.py`](02_neardup_highres_s4.py) | Near-duplicate sensitivity across 45 runs (S4 Table). |
+| [`03_bootstrap_image_scene.py`](03_bootstrap_image_scene.py) | Paired image- and scene-cluster-level bootstrap intervals (S5 Table). |
+| [`04_nx_memory_power_overrun.py`](04_nx_memory_power_overrun.py) | Jetson memory, power-window alignment, and frame-deadline overruns (S2 File). |
+| [`neardup_phash_20261014.py`](neardup_phash_20261014.py) | Cross-split pHash+dHash distances used in the near-duplicate sensitivity analysis. |
 
-Set `EDGETS_TT100K_IMAGES` to the local TT100K45 `images` directory for the image-based analyses. Obtain TT100K from its official source and prepare the study split before running these analyses. Set `EDGETS_S2_FILE` to the extracted path of the deposited `S2_File.zip` to use its per-frame CSVs in script 04. The supplementary tables and analysis output tables provide the reported results directly.
+The analysis scripts use NumPy, pandas, SciPy, Pillow and pycocotools. Set `EDGETS_WORKSPACE` to the root of the analysis workspace, with the `experiments/` input paths referenced by the scripts. Set `EDGETS_TT100K_IMAGES` to the prepared TT100K45 `images/` directory and `EDGETS_S2_FILE` to the path of `S2_File.zip` when running script 04. The Zenodo companion package includes the reported outputs and supporting files. Rerunning the analyses also requires the corresponding inputs, including locally prepared TT100K images where needed.
+
+## Data and trained weights
+
+- The [Zenodo reproducibility package](https://doi.org/10.5281/zenodo.24818264) is the access point for the two de-identified, audio-free dashcam videos, per-frame timing, and the checkpoint bundles. The reserved DOI becomes accessible when the archive is published.
+- Per-frame timing is in S2 File. Reported Jetson measurements used the original experimental inputs.
+- The original `edgets-yolo_640_s0.pt` deployment checkpoint is also attached to [release v1.0](https://github.com/jucken58/EdgeTS-YOLO/releases/tag/v1.0).
+- Obtain TT100K and CCTSDB 2021 images and annotations from their official sources in the [data download guide](data/DOWNLOAD.md). The original dataset licences apply.
+
+## Licence
+
+The code is derived from Ultralytics and is released under the GNU AGPL-3.0 ([LICENSE](LICENSE)).
+
+## Citation
+
+See [CITATION.cff](CITATION.cff).
