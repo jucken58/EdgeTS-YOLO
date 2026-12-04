@@ -189,12 +189,19 @@ for a, b, label, kind in COMP:
             "seed_matched_diffs": ";".join(f"s{s}:{v:+.2f}" for s, v in pd_.items()),
             "p_paired_sensitivity": float(f"{p_rel:.3g}") if not np.isnan(p_rel) else np.nan,
             "p_holm_secondary": np.nan,
+            "p_holm_posthoc_ap": np.nan,
         })
         if k != "AP":
             sec.append(len(st_rows) - 1)
     adj = holm(np.array([st_rows[i]["p_welch"] for i in sec]))
     for i, v in zip(sec, adj):
         st_rows[i]["p_holm_secondary"] = float(f"{v:.3g}")
+
+# Holm-Bonferroni adjustment across the 9 post-hoc / revision high-resolution test AP comparisons
+ph_idx = [i for i, r in enumerate(st_rows) if r["metric"] == "test AP" and r["type"] not in ("main", "ablation")]
+ph_adj = holm(np.array([st_rows[i]["p_welch"] for i in ph_idx]))
+for i, v in zip(ph_idx, ph_adj):
+    st_rows[i]["p_holm_posthoc_ap"] = float(f"{v:.3g}")
 
 S = pd.DataFrame(st_rows)
 S.to_csv(f"{OUT}/tt100k_statistics_with_hedges_g.csv", index=False)
@@ -360,6 +367,44 @@ for p_key, p_label, calib in [("fp16", "fp16", ""), ("int8full_ent", "int8full",
         "test_AP_S": tst_j["AP_S"], "test_AP_M": tst_j["AP_M"], "test_AP_L": tst_j["AP_L"],
     })
 int8_df = pd.concat([t8_clean, pd.DataFrame(q896_rows)], ignore_index=True)
+
+# Unify energy_mJ with VDD_IN_power / throughput (and add energy_steady_mJ) from S2 power alignment
+pa_df = pd.read_csv(f"{OUT}/nx_power_alignment_summary.csv")
+pa_map = {(r["session"], r["config"], r["precision"]): (float(r["e_full_mJ"]), float(r["e_timed_win_mJ"]))
+          for _, r in pa_df.iterrows()}
+
+t8_to_pa = {
+    ("final", "fp32", ""): ("table8_precision", "EdgeTS-YOLO", "fp32"),
+    ("final", "fp16", ""): ("table8_precision", "EdgeTS-YOLO", "fp16"),
+    ("final", "int8full", "MinMax"): ("table8_precision", "EdgeTS-YOLO", "int8full"),
+    ("final", "int8ul", "MinMax"): ("table8_precision", "EdgeTS-YOLO", "int8ul"),
+    ("final", "int8full", "Entropy2"): ("table8_precision", "EdgeTS-YOLO", "int8full_ent"),
+    ("final", "int8mixed", "Entropy2"): ("table8_precision", "EdgeTS-YOLO", "int8mixed"),
+    ("YOLO11n", "fp32", ""): ("table8_precision", "yolo11n", "fp32"),
+    ("YOLO11n", "fp16", ""): ("table8_precision", "yolo11n", "fp16"),
+    ("YOLO11n", "int8full", ""): ("table8_precision", "yolo11n", "int8full"),
+    ("YOLO11n", "int8ul", ""): ("table8_precision", "yolo11n", "int8ul"),
+    ("YOLO11n@896", "fp16", ""): ("q896", "yolo11n@896", "fp16"),
+    ("YOLO11n@896", "int8full", "Entropy2"): ("q896", "yolo11n@896", "int8full_ent"),
+    ("YOLO11n@896", "int8mixed", "Entropy2"): ("q896", "yolo11n@896", "int8mixed"),
+}
+
+int8_df["energy_steady_mJ"] = np.nan
+for idx, r in int8_df.iterrows():
+    calib_s = "" if pd.isna(r["calib"]) else str(r["calib"]).strip()
+    key = (str(r["model"]).strip(), str(r["precision"]).strip(), calib_s)
+    if key in (("YOLO11n", "int8full", ""), ("YOLO11n", "int8ul", "")):
+        int8_df.at[idx, "calib"] = "MinMax"
+    if key in t8_to_pa:
+        ef, es = pa_map[t8_to_pa[key]]
+        int8_df.at[idx, "energy_mJ"] = round(ef, 2)
+        int8_df.at[idx, "energy_steady_mJ"] = round(es, 2)
+
+# Place energy_steady_mJ right after energy_mJ
+cols = list(int8_df.columns)
+cols.remove("energy_steady_mJ")
+cols.insert(cols.index("energy_mJ") + 1, "energy_steady_mJ")
+int8_df = int8_df[cols]
 int8_df.to_csv(f"{OUT}/int8_calibrators_summary.csv", index=False)
 
 print("=== TT100K Key Comparisons (test AP) ===")

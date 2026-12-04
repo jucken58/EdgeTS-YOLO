@@ -54,7 +54,7 @@ Accuracy is reported over five training seeds. Jetson results use a TensorRT FP1
 | [`04_nx_memory_power_overrun.py`](04_nx_memory_power_overrun.py) | Jetson memory, power-window alignment, and frame-deadline overruns (S2 File). |
 | [`neardup_phash_20261014.py`](neardup_phash_20261014.py) | Cross-split pHash+dHash distances used in the near-duplicate sensitivity analysis. |
 
-The analysis scripts use NumPy, pandas, SciPy, Pillow and pycocotools. Set `EDGETS_WORKSPACE` to the root of the analysis workspace, with the `experiments/` input paths referenced by the scripts. Set `EDGETS_TT100K_IMAGES` to the prepared TT100K45 `images/` directory and `EDGETS_S2_FILE` to the path of `S2_File.zip` when running script 04. The Zenodo companion package includes the reported outputs and supporting files. Rerunning the analyses also requires the corresponding inputs, including locally prepared TT100K images where needed.
+The analysis scripts use NumPy, pandas, SciPy, Pillow and pycocotools. Set `EDGETS_WORKSPACE` to the root of the analysis workspace, with the `experiments/` input paths referenced by the scripts. Set `EDGETS_TT100K_IMAGES` to the prepared TT100K45 `images/` directory and `EDGETS_S2_FILE` to the path of `S2_File.zip` when running script 04. The Zenodo companion package provides the input archives and `INPUT_LAYOUT_README.txt`. Run script 04 before script 01 to generate `nx_power_alignment_summary.csv`, which script 01 uses for the INT8 energy summary. Script 03 also requires locally prepared TT100K test images.
 
 ## Data and trained weights
 
